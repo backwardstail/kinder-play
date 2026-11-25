@@ -10,7 +10,7 @@
   rides in the link's #fragment (base64url JSON), which never reaches GitHub's servers.
     n  birthday kid's name        a  age she is turning      d  date line       t  time line
     p  place name                 ad street address          w  waiver / registration URL
-    rb RSVP-by line               h  hosts line              mc minimum climbing age
+    rb RSVP-by line               h  hosts line              mc minimum climbing age      hl optional headline
     f  Google Form id (the /d/e/<id>/ part)
     e  form entry ids, in order: coming, family, email, climber names, climbers, other kids, adults, note
   Each RSVP posts to the Google Form's formResponse endpoint (no-cors), so answers land in the owner's
@@ -183,10 +183,10 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 const minAge = D.mc || 5;
 
 if (D.n) {
-  $("headline").textContent = D.a ? `${D.n} is turning ${D.a}!` : `${D.n}'s birthday!`;
+  $("headline").textContent = D.hl || (D.a ? `${D.n} is turning ${D.a}!` : `${D.n}'s birthday!`);
   document.title = `${D.n}'s Birthday Party RSVP`;
 }
-if (D.p) $("sub").textContent = `Flamingo climbing party at ${D.p}`;
+if (D.p) $("sub").textContent = (D.hl && D.n && D.a ? `${D.n} is turning ${D.a}! ` : "") + `Flamingo climbing party at ${D.p}`;
 
 const rows = [];
 if (D.d || D.t) rows.push(["\u{1F4C5}", `<b>${esc(D.d || "")}</b>${D.t ? "<br>" + esc(D.t) : ""}`]);
@@ -194,7 +194,7 @@ if (D.p || D.ad) {
   const map = D.ad ? `https://maps.google.com/?q=${encodeURIComponent((D.p ? D.p + ", " : "") + D.ad)}` : "";
   rows.push(["\u{1F4CD}", `<b>${esc(D.p || "")}</b>${D.ad ? `<br><a href="${map}" target="_blank" rel="noopener">${esc(D.ad)}</a>` : ""}`]);
 }
-if (D.rb) rows.push(["\u{1F48C}", `Please RSVP by <b>${esc(D.rb)}</b>`]);
+if (D.rb) rows.push(["\u{1F48C}", `Please RSVP by <b>${esc(D.rb)}</b>. Each family only needs to RSVP once.`]);
 if (D.h) rows.push(["\u{1F9A9}", `Hosted by ${esc(D.h)}`]);
 $("facts").innerHTML = rows.map(([i, t]) => `<div class="i">${i}</div><div>${t}</div>`).join("");
 if (!rows.length) $("facts").classList.add("hidden");
