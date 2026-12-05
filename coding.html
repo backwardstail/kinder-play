@@ -1,0 +1,1111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Code with Beep</title>
+<!--
+  A spoken coding game for a kindergarten reader, about an hour: sequences, turning, debugging,
+  repeat loops, typing code, drawing with code, functions, if, and music. Every instruction is
+  spoken. Generic code only, no names in this public page: the player's name and the play-log
+  address ride in the link's #fragment (base64url JSON: n, r, rs, d), as in index.html.
+  Open with #selftest to run every level's solution headless and report in the page title.
+-->
+<style>
+:root {
+  --bg: #f3f7ff; --ink: #24292f; --soft: #6b7280; --card: #ffffff; --line: #dde3ee;
+  --good: #2fb36d; --try: #f0a020; --accent: #4f7cff; --star: #ffc531;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
+  font-family: "Century Gothic", "Avenir Next", "Avenir", "Segoe UI", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; overflow-x: hidden; touch-action: manipulation; }
+.e { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+#app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px 4px; gap: 14px; }
+#stars { font-size: 26px; font-weight: bold; white-space: nowrap; min-width: 90px; }
+#trip { flex: 1; max-width: 560px; height: 44px; position: relative; }
+#trip::before { content: ""; position: absolute; left: 34px; right: 34px; top: 21px; border-top: 5px dotted #9db4ff; }
+#trip span { position: absolute; top: 0; font-size: 30px; line-height: 44px; }
+#trip .from { left: 0; } #trip .to { right: 0; }
+#trip .me { left: 34px; transition: left 1.2s ease; font-size: 32px; }
+.iconbtn { border: 0; background: var(--card); border-radius: 50%; width: 60px; height: 60px; font-size: 30px;
+  box-shadow: 0 3px 0 var(--line); flex: none; }
+main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  padding: 8px 16px 40px; gap: 16px; position: relative; }
+h1 { font-size: clamp(30px, 6vw, 54px); margin: 0; text-align: center; }
+.chap { color: var(--soft); font-size: clamp(18px, 2.6vw, 26px); margin: 0; }
+.art { font-size: clamp(80px, 16vh, 160px); line-height: 1.1; text-align: center; }
+.prompt { font-size: clamp(26px, 4.2vw, 42px); text-align: center; margin: 0; max-width: 900px; line-height: 1.35; }
+.lvprompt { font-size: clamp(22px, 3vw, 32px); text-align: center; margin: 0; max-width: 1000px; line-height: 1.35; }
+.big { border: 0; background: var(--accent); color: #fff; border-radius: 40px; font-size: clamp(30px, 5vw, 48px);
+  padding: 16px 50px; box-shadow: 0 7px 0 #2f56c9; font-weight: bold; font-family: inherit; text-decoration: none; }
+.big.green { background: var(--good); box-shadow: 0 7px 0 #1f8a51; }
+.big.red { background: #e5484d; box-shadow: 0 7px 0 #a8262b; }
+.big.quiet { background: var(--card); color: var(--soft); box-shadow: 0 5px 0 var(--line); font-size: 26px; padding: 12px 26px; }
+.big:active { transform: translateY(5px); }
+.hide { display: none !important; }
+.small { color: var(--soft); font-size: 19px; text-align: center; margin: 0; }
+.voicebtn { border: 0; background: transparent; color: var(--soft); font-size: 18px; font-family: inherit; padding: 6px 12px; }
+#voiceTip { font-size: 15px; max-width: 520px; }
+.nope { animation: shake .4s; }
+@keyframes shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-12px) } 75% { transform: translateX(12px) } }
+.cheer { position: fixed; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center;
+  font-size: 180px; animation: cheer .9s forwards; z-index: 9; }
+@keyframes cheer { 0% { opacity: 0; transform: scale(.4) } 30% { opacity: 1; transform: scale(1.1) } 100% { opacity: 0; transform: scale(1.4) } }
+
+/* choices (the which-way quiz) */
+.choices { display: flex; gap: clamp(12px, 2.5vw, 30px); flex-wrap: wrap; justify-content: center; }
+.choice { border: 0; background: var(--card); border-radius: 26px; width: clamp(110px, 17vw, 170px); height: clamp(110px, 17vw, 170px);
+  font-size: clamp(60px, 10vw, 100px); box-shadow: 0 6px 0 var(--line); color: var(--ink); font-family: inherit; font-weight: bold; }
+.choice.good { background: #dff7e9; box-shadow: 0 6px 0 var(--good); }
+.choice.nope { background: #fff1d6; }
+.bigbot { position: relative; width: 200px; height: 200px; display: flex; align-items: center; justify-content: center; }
+.bigbot .face { font-size: 120px; line-height: 1; }
+.bigbot .dir { position: absolute; inset: 0; transition: transform .6s ease; }
+.bigbot .dir span { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); font-size: 52px; color: #e5484d; }
+
+/* level layout */
+.stage { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; align-items: flex-start; width: 100%; max-width: 1240px; }
+#world { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.side { flex: 1 1 380px; max-width: 580px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+/* grid world */
+.board { position: relative; display: grid; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 0 var(--line); background: #8fca7a; }
+.cell { display: flex; align-items: center; justify-content: center; line-height: 1; }
+.cell.f0 { background: #a5d98f; } .cell.f1 { background: #97cf80; }
+.cell.rock { background: #b9b1a3; } .cell.water { background: #6fb7e8; }
+.cell.spark { animation: spark .5s; }
+@keyframes spark { 50% { background: #fff6c2; } }
+.bot { position: absolute; display: flex; align-items: center; justify-content: center; transition: left .38s ease, top .38s ease; z-index: 2; }
+.bot .face { line-height: 1; }
+.bot .dir { position: absolute; inset: 0; transition: transform .3s ease; }
+.bot .dir span { position: absolute; left: 50%; top: 0; transform: translateX(-50%); color: #e5484d; line-height: 1; }
+.bot.bump { animation: shake .35s; }
+
+/* pen world */
+.paper { background: #fffdf6; border-radius: 18px; box-shadow: 0 6px 0 var(--line); }
+
+/* music world */
+.song { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; min-height: 54px; align-items: center; max-width: 480px; }
+.dot { width: 46px; height: 46px; border-radius: 50%; color: #fff; font-weight: bold; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 rgba(0,0,0,.18); }
+.dot.ghost { opacity: .35; }
+.xylo { display: flex; gap: 10px; align-items: flex-end; background: var(--card); padding: 18px; border-radius: 22px; box-shadow: 0 6px 0 var(--line); }
+.bar { width: 52px; border-radius: 12px; display: flex; align-items: flex-end; justify-content: center; color: #fff;
+  font-weight: bold; font-size: 18px; padding-bottom: 8px; transition: transform .15s, filter .15s; }
+.bar.lit { transform: translateY(-14px) scale(1.06); filter: brightness(1.25); }
+.musicbot { font-size: 80px; line-height: 1; }
+.musicbot.hop { animation: hop .38s; }
+@keyframes hop { 50% { transform: translateY(-22px) rotate(-8deg); } }
+.label { font-size: 18px; color: var(--soft); font-weight: bold; }
+
+/* the block editor */
+.box { background: var(--card); border-radius: 20px; box-shadow: 0 5px 0 var(--line); padding: 10px 12px 12px; }
+.boxhead { font-size: 20px; font-weight: bold; color: var(--soft); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.room { font-size: 18px; color: var(--soft); }
+.room.full { color: #e5484d; }
+.pal { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.pb { border: 0; border-radius: 16px; color: #fff; font-weight: bold; font-size: 26px; line-height: 1; font-family: inherit; padding: 12px 18px;
+  box-shadow: 0 5px 0 rgba(0,0,0,.22); display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.pb:active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(0,0,0,.22); }
+.prog { min-height: 120px; max-height: 44vh; overflow-y: auto; padding: 6px 4px 30px; border-top: 2px dashed var(--line); }
+.blk { display: flex; width: max-content; align-items: center; gap: 8px; color: #fff; border-radius: 12px; padding: 5px 8px 5px 12px;
+  font-size: 23px; font-weight: bold; margin: 3px 0; min-width: 150px; }
+.blk .x { margin-left: auto; background: rgba(255,255,255,.28); border-radius: 50%; width: 34px; height: 34px; border: 0;
+  color: #fff; font-size: 18px; font-family: inherit; flex: none; }
+.blk .cnt { background: #fff; color: #333; border: 0; border-radius: 10px; font-weight: bold; font-size: 22px; font-family: inherit; padding: 2px 12px; }
+.blk.now { outline: 5px solid var(--star); outline-offset: 2px; }
+.cont { margin: 3px 0; }
+.cont > .blk { border-bottom-left-radius: 0; }
+.inner { border-left: 14px solid; padding: 2px 0 2px 10px; min-height: 40px; }
+.cap { height: 24px; width: 150px; border-radius: 0 0 12px 12px; color: rgba(255,255,255,.9); font-size: 14px; font-weight: bold;
+  padding-left: 12px; line-height: 22px; }
+.caret { height: 8px; width: 150px; background: var(--accent); border-radius: 4px; margin: 4px 0; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.code { font-family: Menlo, Consolas, "Courier New", monospace; background: #1f2937; color: #e5e7eb; border-radius: 16px;
+  padding: 10px 16px; font-size: 19px; margin: 0; white-space: pre; overflow-x: auto; min-height: 44px; }
+.code b { color: #fbbf24; font-weight: normal; }
+.codehead { font-size: 16px; color: var(--soft); margin: 0 0 -6px 6px; }
+
+/* typing */
+.words { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 20px; color: var(--soft); }
+.chip { border: 0; background: #e8eeff; color: #2f56c9; border-radius: 12px; font-weight: bold; font-size: 24px; font-family: inherit; padding: 8px 14px; }
+.typed { background: #1f2937; color: #fff; font-family: Menlo, Consolas, "Courier New", monospace; font-size: 32px; line-height: 1.45;
+  min-height: 190px; border-radius: 16px; padding: 12px 18px; }
+.typed .tk { border-radius: 8px; padding: 0 4px; }
+.typed .tk.bad { background: var(--try); color: #222; }
+.typed .tk.now { background: var(--star); color: #222; }
+.typed .tcar { display: inline-block; width: 4px; height: 1.1em; background: #fff; vertical-align: text-bottom; animation: blink 1s steps(2) infinite; }
+.kbd { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.kr { display: flex; gap: 6px; justify-content: center; }
+.key { border: 0; background: var(--card); color: var(--ink); border-radius: 12px; width: clamp(38px, 5vw, 52px); height: 56px;
+  font-weight: bold; font-size: 28px; font-family: inherit; box-shadow: 0 4px 0 var(--line); }
+.key:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
+.key.wide { width: auto; padding: 0 18px; font-size: 22px; }
+.key.enter { background: var(--good); color: #fff; box-shadow: 0 4px 0 #1f8a51; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="stars"></div>
+    <div id="trip"><span class="from e">🤖</span><span class="me e" id="tripMe">⭐</span><span class="to e">🏆</span></div>
+    <button class="iconbtn" id="again" aria-label="Say it again">🔊</button>
+  </header>
+  <main id="main"></main>
+</div>
+<script>
+"use strict";
+// ── The link's #fragment: {n: name, r: [play-log addresses], rs: subject, d: date} ──
+function decode(hash) {
+  const s = (hash || "").replace(/^#/, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (!s || s === "selftest") return {};
+  const bin = atob(s + "===".slice((s.length + 3) % 4));
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+}
+let D = {};
+try { D = decode(location.hash) || {}; } catch (e) { D = {}; }
+const SELFTEST = location.hash === "#selftest";
+const KEY = "coding" + (D.n ? ":" + String(D.n).toLowerCase() : "");   // progress per child
+
+const $main = document.getElementById("main");
+const $stars = document.getElementById("stars");
+const $ = id => document.getElementById(id);
+const rand = n => Math.floor(Math.random() * n);
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tapped = el => new Promise(res => el.addEventListener("click", res, { once: true }));
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+// ── Speech (same voice choice as index.html) ──────────────────────
+let voice = null, lastSaid = "";
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
+const vid = v => v.name + " " + (v.voiceURI || "");
+function rankedVoices() {
+  if (!("speechSynthesis" in window)) return [];
+  const score = v => (/premium/i.test(vid(v)) ? 40 : /enhanced|natural|neural|online/i.test(vid(v)) ? 25 : 0)
+    + (/^(ava|zoe|evan|nathan|joelle|noelle|samantha|allison|susan|tom)\b/i.test(v.name) ? 6 : 0)
+    + (/en[-_]US/i.test(v.lang) ? 4 : 0) + (v.localService ? 1 : 0);
+  return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang) && !NOVELTY.test(v.name))
+    .sort((a, b) => score(b) - score(a));
+}
+function pickVoice() {
+  const vs = rankedVoices(), saved = store.get("voice");
+  return vs.find(v => v.voiceURI === saved) || vs[0] || null;
+}
+const natural = v => !!v && /premium|enhanced|natural|neural|online/i.test(vid(v));
+const vlabel = v => v.name + (/premium/i.test(v.voiceURI) && !/premium/i.test(v.name) ? " (Premium)"
+  : /enhanced/i.test(v.voiceURI) && !/enhanced/i.test(v.name) ? " (Enhanced)" : "");
+if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); showVoice(); };
+const SPOKEN = [[/\bdo, re, mi\b/g, "doe, ray, me"], [/\bdo\b(?=[,.]| (do|re|mi|so|la|fa)\b)/g, "doe"], [/\bre\b/g, "ray"],
+                [/\bmi\b/g, "me"], [/\bso\b(?= (so|la|do|re|mi|fa)\b|\.|,)/g, "sew"], [/\bla\b/g, "lah"]];
+function say(text, { remember = true } = {}) {
+  if (SELFTEST) return Promise.resolve();
+  if (remember) lastSaid = text;
+  return new Promise(res => {
+    if (!("speechSynthesis" in window)) return res();
+    speechSynthesis.cancel();
+    const spoken = SPOKEN.reduce((t, [re, to]) => t.replace(re, to), text);
+    const u = new SpeechSynthesisUtterance(spoken);
+    voice = voice || pickVoice();
+    if (voice) u.voice = voice;
+    u.rate = 0.9; u.pitch = 1.0;
+    let done = false; const fin = () => { if (!done) { done = true; res(); } };
+    u.onend = fin; u.onerror = fin;
+    setTimeout(fin, 1500 + spoken.length * 120);   // iOS sometimes never fires onend
+    speechSynthesis.speak(u);
+  });
+}
+$("again").onclick = () => { if (lastSaid) say(lastSaid); };
+
+// ── Sound (Web Audio; unlocked by the Start tap) ──────────────────
+let AC = null;
+function audio() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  if (AC && AC.state === "suspended") AC.resume();
+  return AC;
+}
+function tone(hz, dur = 0.35, type = "triangle", vol = 0.35) {
+  const ac = audio(); if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.value = hz;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  win() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.25), i * 110)); },
+  bump() { tone(140, 0.3, "square", 0.15); },
+  grab() { tone(880, 0.12); setTimeout(() => tone(1320, 0.15), 90); },
+  step() { tone(330, 0.06, "sine", 0.12); },
+};
+
+// ── Stars, cheers, the trip bar ───────────────────────────────────
+let log = [];            // {game, rounds, firstTry}
+let stars = 0, hintsUsed = 0;
+function showStars() { $stars.innerHTML = stars ? `<span class="e">⭐</span> ${stars}` : ""; }
+function addStar(n = 1) { stars += n; showStars(); }
+function cheer(sym) {
+  const d = document.createElement("div"); d.className = "cheer e"; d.textContent = sym || "🌟";
+  document.body.appendChild(d); setTimeout(() => d.remove(), 900);
+}
+function setTrip(frac) { $("tripMe").style.left = `calc(34px + (100% - 110px) * ${Math.max(0, Math.min(1, frac))})`; }
+const PRAISE = ["Yes! Your code worked!", "You did it!", "Great coding!", "Wow, it worked!", "Super coder!", "Beep says thank you!"];
+const praise = () => PRAISE[rand(PRAISE.length)];
+function shake(el) { el.classList.remove("nope"); void el.offsetWidth; el.classList.add("nope"); }
+
+// ── Blocks ────────────────────────────────────────────────────────
+const NOTES = ["do", "re", "mi", "fa", "so", "la"];
+const NOTE_HZ = [261.63, 293.66, 329.63, 349.23, 392.0, 440.0];
+const NOTE_COLOR = ["#e5484d", "#f08c00", "#e2b203", "#2fb36d", "#4f7cff", "#9b5de5"];
+const NOTE_WORD = ["red", "orange", "yellow", "green", "blue", "purple"];
+const OPS = {
+  go:     { w: "go",     i: "⬆",  c: "#4f7cff" },
+  left:   { w: "left",   i: "↰",  c: "#8e5ce6" },
+  right:  { w: "right",  i: "↱",  c: "#8e5ce6" },
+  grab:   { w: "grab",   i: "✋", c: "#2fb36d", e: 1 },
+  repeat: { w: "repeat", i: "🔁", c: "#f08c00", e: 1, box: 1 },
+  if:     { w: "if gem", i: "💎", c: "#e8467c", e: 1, box: 1 },
+};
+NOTES.forEach((n, k) => { OPS[n] = { w: n, i: "♪", c: NOTE_COLOR[k], note: k }; });
+
+// "go go repeat 3 { go grab } if { grab }" -> nodes
+function parseCode(s) {
+  const t = String(s || "").replace(/[{}]/g, m => ` ${m} `).trim().split(/\s+/).filter(Boolean);
+  let i = 0;
+  function list() {
+    const out = [];
+    while (i < t.length) {
+      const w = t[i++];
+      if (w === "}") return out;
+      if (w === "repeat") { const n = +t[i++]; i++; out.push({ op: "repeat", n, body: list() }); }
+      else if (w === "if") { i++; out.push({ op: "if", body: list() }); }
+      else out.push({ op: w });
+    }
+    return out;
+  }
+  return list();
+}
+const countBlocks = arr => arr.reduce((s, nd) => s + 1 + (nd.body ? countBlocks(nd.body) : 0), 0);
+const clone = arr => JSON.parse(JSON.stringify(arr));
+
+// ── Running code ──────────────────────────────────────────────────
+let STOP = false;
+async function runProgram(main, fn, world, hl) {
+  const ctx = { steps: 0, fail: null };
+  async function ex(arr, depth) {
+    if (depth > 20) { ctx.fail = "Beep got mixed up. A word cannot use itself."; return; }
+    for (const nd of arr) {
+      if (ctx.fail || STOP) return;
+      if (++ctx.steps > 400) { ctx.fail = "Beep got tired! That is a lot of steps."; return; }
+      if (hl) hl(nd, true);
+      const op = OPS[nd.op];
+      if (nd.op === "repeat") {
+        for (let k = 0; k < nd.n && !ctx.fail && !STOP; k++) { if (hl) hl(nd, true, `${k + 1} of ${nd.n}`); await ex(nd.body, depth + 1); }
+      } else if (nd.op === "if") {
+        const yes = world.sense();
+        if (hl) hl(nd, true, yes ? "yes!" : "no");
+        await world.wait(350);
+        if (yes) await ex(nd.body, depth + 1);
+      } else if (op && op.fn) {
+        await ex(fn || [], depth + 1);
+      } else if (op) {
+        const f = await world.op(nd.op);
+        if (f) ctx.fail = f;
+      } else {
+        ctx.fail = `Beep does not know the word ${nd.op}.`;
+      }
+      if (hl) hl(nd, false);
+    }
+  }
+  await ex(main, 0);
+  if (STOP) return "stopped";
+  return ctx.fail || world.done();
+}
+
+// ── Grid world: Beep walks, turns and grabs gems ──────────────────
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+const DIRWORD = ["up", "right", "down", "left"];
+function GridWorld(L, el, fast) {
+  const W = { fast, wait: ms => fast ? Promise.resolve() : sleep(ms) };
+  const rows = L.map, h = rows.length, w = Math.max(...rows.map(r => r.length));
+  const base = []; let start = L.start ? { ...L.start } : null;
+  for (let y = 0; y < h; y++) {
+    base[y] = [];
+    for (let x = 0; x < w; x++) {
+      let ch = rows[y][x] || "#";
+      const k = "^>v<".indexOf(ch);
+      if (k >= 0) { start = start || { x, y, d: k }; ch = "."; }
+      base[y][x] = ch;
+    }
+  }
+  let layout = null, s = null, cells = [], bot = null, cs = 60;
+  W.reroll = () => {
+    if (!L.rand) return;
+    const prev = layout ? [...layout].sort().join("|") : "";
+    let next;
+    do {
+      const k = 2 + rand(Math.min(3, L.rand.length - 1));
+      next = new Set(shuffle(L.rand).slice(0, k).map(p => p.join(",")));
+    } while ([...next].sort().join("|") === prev);
+    layout = next;
+  };
+  W.reroll();
+  const blocked = (x, y) => x < 0 || y < 0 || x >= w || y >= h || base[y][x] === "#" || base[y][x] === "~";
+  W.reset = () => {
+    const gems = new Set(layout || []);
+    if (!L.rand) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (base[y][x] === "G") gems.add(`${x},${y}`);
+    s = { x: start.x, y: start.y, d: start.d, ang: start.d * 90, gems };
+    draw(true);
+  };
+  function build() {
+    const maxW = window.innerWidth >= 900 ? Math.min(window.innerWidth * 0.42, 560) : window.innerWidth * 0.9;
+    const maxH = Math.max(window.innerHeight * 0.46, 260);
+    cs = Math.floor(Math.max(44, Math.min(96, maxW / w, maxH / h)));
+    el.innerHTML = "";
+    const b = document.createElement("div"); b.className = "board";
+    b.style.gridTemplateColumns = `repeat(${w}, ${cs}px)`; b.style.gridTemplateRows = `repeat(${h}, ${cs}px)`;
+    cells = [];
+    for (let y = 0; y < h; y++) {
+      cells[y] = [];
+      for (let x = 0; x < w; x++) {
+        const c = document.createElement("div");
+        const ch = base[y][x];
+        c.className = "cell e " + (ch === "#" ? "rock" : ch === "~" ? "water" : "f" + ((x + y) % 2));
+        c.style.fontSize = Math.round(cs * 0.58) + "px";
+        cells[y][x] = c; b.appendChild(c);
+      }
+    }
+    bot = document.createElement("div"); bot.className = "bot";
+    bot.style.width = bot.style.height = cs + "px";
+    bot.innerHTML = `<span class="face e" style="font-size:${Math.round(cs * 0.62)}px">🤖</span><div class="dir"><span style="font-size:${Math.round(cs * 0.3)}px">▲</span></div>`;
+    b.appendChild(bot); el.appendChild(b);
+  }
+  function draw(full) {
+    if (fast) return;
+    if (full || !bot) build();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const ch = base[y][x];
+      cells[y][x].textContent = ch === "#" ? "🪨" : ch === "~" ? "🌊" : s.gems.has(`${x},${y}`) ? "💎" : "";
+    }
+    bot.style.left = s.x * cs + "px"; bot.style.top = s.y * cs + "px";
+    bot.querySelector(".dir").style.transform = `rotate(${s.ang}deg)`;
+  }
+  W.op = async name => {
+    if (name === "go") {
+      const nx = s.x + DX[s.d], ny = s.y + DY[s.d];
+      if (blocked(nx, ny)) {
+        if (!fast) { sfx.bump(); bot.classList.remove("bump"); void bot.offsetWidth; bot.classList.add("bump"); }
+        await W.wait(400);
+        const off = nx < 0 || ny < 0 || nx >= w || ny >= h;
+        return off ? "Oops! Beep can't go off the edge." : base[ny][nx] === "~" ? "Splash! Beep can't swim." : "Bonk! A rock is in the way.";
+      }
+      s.x = nx; s.y = ny; if (!fast) sfx.step(); draw(); await W.wait(430); return null;
+    }
+    if (name === "left" || name === "right") {
+      s.d = (s.d + (name === "right" ? 1 : 3)) % 4; s.ang += name === "right" ? 90 : -90;
+      draw(); await W.wait(360); return null;
+    }
+    if (name === "grab") {
+      const k = `${s.x},${s.y}`;
+      if (!s.gems.has(k)) { if (!fast) sfx.bump(); await W.wait(300); return "There's no gem here to grab."; }
+      s.gems.delete(k);
+      if (!fast) { sfx.grab(); const c = cells[s.y][s.x]; c.classList.remove("spark"); void c.offsetWidth; c.classList.add("spark"); }
+      draw(); await W.wait(380); return null;
+    }
+    return `Beep can't ${name} here.`;
+  };
+  W.sense = () => s.gems.has(`${s.x},${s.y}`);
+  W.done = () => {
+    const n = s.gems.size;
+    return n ? `Almost! Beep still needs ${n === 1 ? "one more gem" : n + " more gems"}.` : null;
+  };
+  return W;
+}
+
+// ── Pen world: Beep draws a line every time it goes ───────────────
+function PenWorld(L, el, fast, target) {
+  const W = { fast, wait: ms => fast ? Promise.resolve() : sleep(ms) };
+  const N = L.size || 5, G = 64, M = 34, start = L.start || { x: 0, y: N - 1, d: 0 };
+  let s = null;
+  const key = (a, b) => [a, b].sort().join("-");
+  W.segs = () => s.segs;
+  W.reset = () => { s = { x: start.x, y: start.y, d: start.d, ang: start.d * 90, segs: new Set() }; draw(); };
+  const px = v => M + v * G;
+  function line(k, stroke, width, dash) {
+    const [a, b] = k.split("-").map(p => p.split(",").map(Number));
+    return `<line x1="${px(a[0])}" y1="${px(a[1])}" x2="${px(b[0])}" y2="${px(b[1])}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+  }
+  function draw() {
+    if (fast) return;
+    const size = M * 2 + G * (N - 1);
+    const scale = Math.min(1.35, (window.innerWidth >= 900 ? window.innerWidth * 0.4 : window.innerWidth * 0.88) / size, (window.innerHeight * 0.5) / size);
+    let svg = `<svg class="paper" width="${Math.round(size * scale)}" height="${Math.round(size * scale)}" viewBox="0 0 ${size} ${size}">`;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) svg += `<circle cx="${px(x)}" cy="${px(y)}" r="4" fill="#d9cfbd"/>`;
+    for (const k of target || []) svg += line(k, "#ddd5c6", 18);
+    for (const k of s.segs) svg += line(k, "#4f7cff", 11);
+    svg += `<g transform="translate(${px(s.x)} ${px(s.y)})"><g transform="rotate(${s.ang})"><polygon points="0,-34 -10,-20 10,-20" fill="#e5484d"/></g>` +
+           `<text x="0" y="12" font-size="32" text-anchor="middle">🤖</text></g></svg>`;
+    el.innerHTML = svg;
+  }
+  W.op = async name => {
+    if (name === "go") {
+      const nx = s.x + DX[s.d], ny = s.y + DY[s.d];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) { if (!fast) sfx.bump(); await W.wait(350); return "Oops! The pen went off the paper."; }
+      s.segs.add(key(`${s.x},${s.y}`, `${nx},${ny}`)); s.x = nx; s.y = ny;
+      if (!fast) sfx.step(); draw(); await W.wait(430); return null;
+    }
+    if (name === "left" || name === "right") {
+      s.d = (s.d + (name === "right" ? 1 : 3)) % 4; s.ang += name === "right" ? 90 : -90;
+      draw(); await W.wait(330); return null;
+    }
+    return `Beep can't ${name} with a pen. Use go, left and right.`;
+  };
+  W.sense = () => false;
+  W.done = () => {
+    if (!target) return null;
+    const extra = [...s.segs].some(k => !target.has(k)), missing = [...target].some(k => !s.segs.has(k));
+    if (extra) return "Beep drew a line that is not on the gray shape. Look again!";
+    if (missing) return "Almost! Part of the gray shape is not drawn yet.";
+    return null;
+  };
+  return W;
+}
+
+// ── Music world: every note block plays a note ────────────────────
+function MusicWorld(L, el, fast, target) {
+  const W = { fast, wait: ms => fast ? Promise.resolve() : sleep(ms) };
+  let played = [];
+  W.played = () => played;
+  const dots = (seq, ghost) => seq.map(n => { const k = NOTES.indexOf(n);
+    return `<div class="dot${ghost ? " ghost" : ""}" style="background:${NOTE_COLOR[k]}">${n}</div>`; }).join("");
+  W.reset = () => {
+    played = [];
+    if (fast) return;
+    el.innerHTML = (target ? `<div class="label">The song:</div><div class="song">${dots(target)}</div>` : "") +
+      `<div class="musicbot e" id="mbot">🤖</div>` +
+      `<div class="xylo">${NOTES.map((n, k) => `<div class="bar" id="bar${k}" style="background:${NOTE_COLOR[k]};height:${170 - k * 16}px">${n}</div>`).join("")}</div>` +
+      `<div class="label">Beep played:</div><div class="song" id="played"></div>`;
+  };
+  W.op = async name => {
+    const k = NOTES.indexOf(name);
+    if (k < 0) return `Beep can only play notes here.`;
+    played.push(name);
+    if (!fast) {
+      tone(NOTE_HZ[k], 0.4);
+      const bar = $("bar" + k), bot = $("mbot");
+      bar.classList.add("lit"); bot.classList.remove("hop"); void bot.offsetWidth; bot.classList.add("hop");
+      $("played").innerHTML = dots(played);
+      setTimeout(() => bar.classList.remove("lit"), 300);
+    }
+    await W.wait(440);
+    return null;
+  };
+  W.sense = () => false;
+  W.done = () => {
+    if (L.free) return played.length >= 4 ? null : "Use at least 4 notes to make a song.";
+    if (!target) return null;
+    for (let i = 0; i < target.length; i++) {
+      if (played[i] !== target[i]) {
+        const k = NOTES.indexOf(target[i]);
+        return played[i] ? `Listen again! Note ${i + 1} should be ${target[i]}, the ${NOTE_WORD[k]} one.`
+                         : `Almost! The song needs more notes. Next comes ${target[i]}, the ${NOTE_WORD[k]} one.`;
+      }
+    }
+    if (played.length > target.length) return "That song has extra notes at the end. Take some away.";
+    return null;
+  };
+  return W;
+}
+
+// A level's solution, run headless, gives the target drawing or song.
+async function solutionTarget(ch, L) {
+  const sol = solOf(L);
+  if (ch.kind === "pen") { const w = PenWorld(L, null, true, null); w.reset(); await runProgram(sol.main, sol.fn, w); return new Set(w.segs()); }
+  if (ch.kind === "music" && !L.free) { const w = MusicWorld(L, null, true, null); w.reset(); await runProgram(sol.main, sol.fn, w); return w.played().slice(); }
+  return null;
+}
+function solOf(L) {
+  return typeof L.sol === "string" ? { main: parseCode(L.sol), fn: [] } : { main: parseCode(L.sol.main), fn: parseCode(L.sol.fn) };
+}
+function makeWorld(ch, L, el, fast, target) {
+  if (ch.kind === "pen") return PenWorld(L, el, fast, target);
+  if (ch.kind === "music") return MusicWorld(L, el, fast, target);
+  return GridWorld(L, el, fast);
+}
+
+// ── The chapters ──────────────────────────────────────────────────
+const STAIRS5 = ["....G", "...G.", "..G..", ".G...", ">...."];
+const CH = [
+  { title: "Meet Beep", art: "🤖", kind: "grid", pal: ["go", "grab"],
+    intro: "This is Beep. Beep is a robot. Beep can't think on its own. Beep only does what your code says, one step at a time, from the top to the bottom. A list of steps is called a program. You are Beep's coder! Tap a block to add it to your code. Tap the x to take it away. Then tap Run.",
+    levels: [
+      { map: [">.G"], sol: "go go grab", say: "Help Beep get the gem. Tap go, go, then grab. Then tap Run.",
+        hint: "Count the squares to the gem. Beep needs two go blocks, then grab." },
+      { map: [">...G"], sol: "go go go go grab", say: "This gem is farther away. How many go blocks does Beep need?",
+        hint: "Count the squares between Beep and the gem. Tap go that many times, then grab." },
+      { map: [">G.G"], sol: "go grab go go grab", say: "Two gems! Grab the first one, then keep going.",
+        hint: "Go one step and grab. Then go two steps and grab again." },
+      { map: ["v", ".", "G", ".", "G"], sol: "go go grab go go grab", say: "Now Beep is facing down. Look at the red arrow. Go always means one step the way Beep is facing.",
+        hint: "Beep is looking down, so go moves down. Go, go, grab. Then go, go, grab." },
+    ] },
+  { title: "Turn left, turn right", art: "↪️", kind: "grid", pal: ["go", "left", "right", "grab"], quiz: true,
+    intro: "Beep can turn! Left and right turn Beep around where it stands. Beep does not move when it turns. Look at the red arrow to see which way Beep is facing. Here is a trick: hold up your hands. Your left hand makes the letter L with your thumb and finger!",
+    levels: [
+      { map: ["^.G"], sol: "right go go grab", say: "Beep is facing up, but the gem is to the right. Turn right first, then go.",
+        hint: "Tap right, then go two times, then grab." },
+      { map: ["..G", "...", ">.."], sol: "go go left go go grab", say: "Go to the corner, turn, and go up to the gem.",
+        hint: "Go two times. Then turn left so Beep faces up. Then go two more times and grab." },
+      { map: ["...", "G#<"], sol: "right go left go go left go grab", say: "A rock is in the way! Go around it.",
+        hint: "Turn right to face up and go one step. Turn left and go two steps. Turn left again, go down one step, and grab." },
+      { map: ["G.G", "#^#"], sol: "go left go grab left left go go grab", say: "One gem on each side. Beep will need to turn all the way around!",
+        hint: "Go up, turn left, go, grab. Then turn left two times to face the other way, and go two steps." },
+    ] },
+  { title: "Bug hunt", art: "🐞", kind: "grid", pal: ["go", "left", "right", "grab"],
+    intro: "All coders make mistakes. A mistake in code is called a bug. Finding the bug and fixing it is called debugging. First tap Run and watch where Beep goes wrong. Then fix the code. Tap a block, and your new block goes right after it.",
+    levels: [
+      { map: [">..G"], pre: "go go grab", sol: "go go go grab", say: "This code has a bug. Tap Run and watch. Then fix it.",
+        hint: "Beep stops one square too soon. Tap the last go, then tap go to add one more." },
+      { map: ["..G", "^.."], pre: "go left go go grab", sol: "go right go go grab", say: "Beep turns the wrong way. Can you find the bug?",
+        hint: "Take away left with its x. Then put right in its place." },
+      { map: [">G.G"], pre: "go grab go grab go", sol: "go grab go go grab", say: "Beep grabs too soon. Find the bug and fix it.",
+        hint: "Beep needs to go two times before the second grab." },
+      { map: ["G..", "#.#", "#^#"], pre: "go go right go grab", sol: "go go left go grab", say: "One more bug to squash! Run it first and watch.",
+        hint: "At the top, the gem is on the left side. Change right to left." },
+    ] },
+  { title: "Repeat", art: "🔁", kind: "grid", pal: ["go", "left", "right", "grab", "repeat"], wiggle: true,
+    intro: "Coders don't like to do the same thing over and over. A repeat block does the blocks inside it again and again. Tap repeat. The next blocks you tap go inside it. Tap the number to change how many times. To add a block after the repeat, tap the white space under it.",
+    levels: [
+      { map: [">.......G"], max: 3, sol: "repeat 8 { go } grab", say: "Only 3 blocks fit! Use repeat to go 8 times, then grab.",
+        hint: "Tap repeat, then go. Tap the number until it says 8. Then tap the white space under the repeat and add grab." },
+      { map: [">.G.G.G"], max: 4, sol: "repeat 3 { go go grab }", say: "Find the pattern. Go, go, grab, again and again. Put the pattern inside a repeat.",
+        hint: "Inside the repeat: go, go, grab. Make the number 3." },
+      { map: ["G.G", ".#.", "^.G"], max: 5, sol: "repeat 3 { go go grab right }", say: "Beep walks around the rock. Every side is the same: go, go, grab, turn right.",
+        hint: "Inside the repeat: go, go, grab, right. Repeat it 3 times." },
+      { map: ["...G", "..G.", ".G..", ">..."], max: 6, sol: "repeat 3 { go left go grab right }", say: "Climb the stairs! Every stair is the same moves. What repeats?",
+        hint: "One stair is: go, left, go, grab, right. Repeat it 3 times." },
+    ] },
+  { title: "Type the code", art: "⌨️", kind: "type", words: ["go", "left", "right", "grab"],
+    intro: "Real coders type their code. Now you get to type the words for Beep! Type one word, then tap the green new line key. Beep only knows four words: go, left, right, and grab. Spell them just right, or Beep won't understand.",
+    levels: [
+      { map: [">.G"], sol: "go go grab", say: "Type go, new line, go, new line, grab. Then tap Run.",
+        hint: "Type g o, new line. g o, new line. g r a b." },
+      { map: ["^.G"], sol: "right go go grab", say: "Beep is facing up. Type the code to get the gem.",
+        hint: "Right, go, go, grab. One word on each line." },
+      { map: ["G..", "..^"], sol: "go left go go grab", say: "Go up, then turn, and go to the gem.",
+        hint: "Go, left, go, go, grab." },
+      { map: [">G.G"], sol: "go grab go go grab", say: "Two gems. Type the whole program by yourself!",
+        hint: "Go, grab, go, go, grab." },
+    ] },
+  { title: "Draw with code", art: "✏️", kind: "pen", pal: ["go", "left", "right", "repeat"],
+    intro: "Beep has a pen! Every time Beep goes, it draws a line. Make Beep draw the gray shape. Look at the red arrow to see which way Beep is facing.",
+    levels: [
+      { sol: "go go go", say: "Draw a line going up. How long is the gray line?",
+        hint: "The line is 3 steps long. Tap go 3 times." },
+      { start: { x: 1, y: 3, d: 0 }, sol: "go right go right go right go right", say: "Draw a square. A square has 4 sides that are all the same.",
+        hint: "Go, right. Go, right. Go, right. Go, right." },
+      { max: 5, sol: "repeat 4 { go go go right }", say: "Draw a big square with only 5 blocks. Use repeat! Each side is go, go, go, turn right.",
+        hint: "Inside a repeat: go, go, go, right. Repeat it 4 times." },
+      { start: { x: 1, y: 4, d: 0 }, max: 7, sol: "repeat 2 { go go go right go right }", say: "Draw a rectangle. A rectangle has 2 long sides and 2 short sides.",
+        hint: "Inside a repeat: go, go, go, right, go, right. Repeat it 2 times." },
+      { max: 5, sol: "repeat 4 { go right go left }", say: "Draw stairs! Up, over, up, over.",
+        hint: "One stair is: go, right, go, left. Repeat it 4 times." },
+    ] },
+  { title: "Teach Beep a new word", art: "🪄", kind: "grid", wiggle: true,
+    intro: "You can teach Beep a new word! A new word is a group of blocks with a name. Coders call it a function. Put blocks in the top box to teach Beep what the word means. Then use your new word in the code.",
+    levels: [
+      { map: STAIRS5, fname: "stair", ficon: "🪜", fpal: ["go", "left", "right", "grab"], pal: ["stair", "repeat"],
+        preFn: "go left go right", sol: { fn: "go left go grab right", main: "stair stair stair stair" },
+        say: "The word stair means: go, left, go, right. But Beep also needs to grab the gem! Add grab to stair. Then use stair in the code.",
+        hint: "In the stair box, tap the second go, then tap grab. Then in the code box, tap stair 4 times." },
+      { map: ["G.G", ".#.", "G.G"], start: { x: 0, y: 2, d: 0 }, fname: "hop", ficon: "🐸", fpal: ["go", "left", "right", "grab"], pal: ["hop", "repeat"],
+        sol: { fn: "go go grab right", main: "repeat 4 { hop }" },
+        say: "Make your own word! Hop means: go, go, grab, turn right. Put those in the hop box. Then use hop to get all 4 gems.",
+        hint: "In the hop box: go, go, grab, right. In the code box: hop 4 times, or a repeat with hop inside." },
+    ] },
+  { title: "Look first: if", art: "💎", kind: "grid", pal: ["go", "left", "right", "grab", "repeat", "if"],
+    intro: "Sometimes Beep has to look before it acts. The if gem block means: if there is a gem here, do the blocks inside. If there is no gem, skip them. Watch out: the gems move to new places every time you run!",
+    levels: [
+      { map: [">......"], rand: [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0]], max: 4, sol: "repeat 6 { go if { grab } }",
+        say: "The gems move every time! Go 6 times, and look for a gem at every step.",
+        hint: "Tap repeat, then go, then if gem, then grab. Make the repeat number 6." },
+      { map: ["...", ".#.", "^.."], rand: [[0, 1], [0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2]], max: 8,
+        sol: "repeat 4 { go if { grab } go if { grab } right }",
+        say: "Walk all the way around the rock, and look for gems on every square!",
+        hint: "One side is: go, if gem grab, go, if gem grab, turn right. To put a block after the if, tap its end. Repeat 4 times." },
+    ] },
+  { title: "Beep's band", art: "🎵", kind: "music", pal: NOTES.concat(["repeat"]),
+    intro: "Code can make music too! Each colored block plays a note. Beep plays them in order, from the top to the bottom.",
+    levels: [
+      { sol: "do do so so la la so", say: "Play the start of Twinkle Twinkle Little Star. Copy the colors in the song.",
+        hint: "Red, red, blue, blue, purple, purple, blue." },
+      { sol: "repeat 2 { mi re do }", max: 4, say: "This song is Hot Cross Buns. It plays mi, re, do, two times. Use repeat!",
+        hint: "Inside a repeat: mi, re, do. Repeat it 2 times." },
+      { free: true, sol: "repeat 2 { do mi so }", say: "Now make your own song! Use any notes you like, and a repeat. Tap Run to hear it. Tap Done when you love it.",
+        hint: "Try a repeat with three or four notes inside." },
+    ] },
+];
+
+// ── The block editor ──────────────────────────────────────────────
+let ED = null;   // {boxes:[{key,arr,el,pal}], cur:{box,arr,i}, max, elMap, codeEl, roomEl, onEdit}
+const running = () => ED && ED.running;
+function caretEl() { const c = document.createElement("div"); c.className = "caret"; return c; }
+function findParent(arr, nd) {
+  const i = arr.indexOf(nd); if (i >= 0) return { arr, i };
+  for (const x of arr) if (x.body) { const r = findParent(x.body, nd); if (r) return r; }
+  return null;
+}
+const contains = (nd, arr) => !!nd.body && (nd.body === arr || nd.body.some(x => contains(x, arr)));
+function renderList(b, arr) {
+  const wrap = document.createElement("div");
+  const at = ED.cur.arr === arr ? ED.cur.i : -1;
+  arr.forEach((nd, i) => { if (i === at) wrap.appendChild(caretEl()); wrap.appendChild(renderNode(b, nd, arr, i)); });
+  if (at === arr.length) wrap.appendChild(caretEl());
+  return wrap;
+}
+function renderNode(b, nd, arr, i) {
+  const op = OPS[nd.op];
+  const head = document.createElement("div"); head.className = "blk"; head.style.background = op.c;
+  head.innerHTML = `<span class="${op.e ? "e" : ""}">${op.i}</span><span>${esc(op.w)}</span>`;
+  if (nd.op === "repeat") {
+    const cnt = document.createElement("button"); cnt.className = "cnt"; cnt.textContent = nd.n;
+    cnt.onclick = ev => { ev.stopPropagation(); if (running()) return; nd.n = nd.n >= 9 ? 2 : nd.n + 1; say(String(nd.n), { remember: false }); edited(); };
+    head.appendChild(cnt);
+    const t = document.createElement("span"); t.textContent = "times"; t.style.fontSize = "18px"; head.appendChild(t);
+  }
+  const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+  x.onclick = ev => { ev.stopPropagation(); if (running()) return; removeNode(nd); };
+  head.appendChild(x);
+  ED.elMap.set(nd, head);
+  if (!nd.body) {
+    head.onclick = ev => { ev.stopPropagation(); if (running()) return; ED.cur = { box: b, arr, i: i + 1 }; renderEditor(); };
+    return head;
+  }
+  const cont = document.createElement("div"); cont.className = "cont";
+  head.onclick = ev => { ev.stopPropagation(); if (running()) return; ED.cur = { box: b, arr: nd.body, i: 0 }; renderEditor(); };
+  const inner = document.createElement("div"); inner.className = "inner"; inner.style.borderColor = op.c;
+  inner.appendChild(renderList(b, nd.body));
+  inner.onclick = ev => { ev.stopPropagation(); if (running()) return; ED.cur = { box: b, arr: nd.body, i: nd.body.length }; renderEditor(); };
+  const cap = document.createElement("div"); cap.className = "cap"; cap.style.background = op.c; cap.textContent = "end";
+  cap.onclick = ev => { ev.stopPropagation(); if (running()) return; ED.cur = { box: b, arr, i: i + 1 }; renderEditor(); };
+  cont.append(head, inner, cap);
+  return cont;
+}
+function codeText(arr, ind) {
+  return arr.map(nd => nd.op === "repeat" ? `${ind}<b>repeat</b> ${nd.n} {\n${codeText(nd.body, ind + "  ")}${ind}}\n`
+    : nd.op === "if" ? `${ind}<b>if</b> gem {\n${codeText(nd.body, ind + "  ")}${ind}}\n`
+    : `${ind}${esc(OPS[nd.op].w)}\n`).join("");
+}
+const total = () => ED.boxes.reduce((s, b) => s + countBlocks(b.arr), 0);
+function renderEditor() {
+  ED.elMap = new Map();
+  for (const b of ED.boxes) { b.el.innerHTML = ""; b.el.appendChild(renderList(b, b.arr)); }
+  if (ED.roomEl) {
+    const n = total();
+    ED.roomEl.textContent = ED.max ? `${n} of ${ED.max} blocks` : `${n} block${n === 1 ? "" : "s"}`;
+    ED.roomEl.classList.toggle("full", !!ED.max && n >= ED.max);
+  }
+  if (ED.codeEl) {
+    const fnb = ED.boxes.find(b => b.key === "fn");
+    const main = ED.boxes.find(b => b.key === "main");
+    ED.codeEl.innerHTML = (fnb ? `<b>${esc(ED.fname)}</b> means {\n${codeText(fnb.arr, "  ")}}\n` : "") + codeText(main.arr, "") || " ";
+  }
+}
+function edited() { if (ED.onEdit) ED.onEdit(); renderEditor(); }
+function removeNode(nd) {
+  for (const b of ED.boxes) {
+    const p = findParent(b.arr, nd);
+    if (!p) continue;
+    p.arr.splice(p.i, 1);
+    if (ED.cur.arr === p.arr && ED.cur.i > p.i) ED.cur.i--;
+    else if (contains(nd, ED.cur.arr)) ED.cur = { box: b, arr: p.arr, i: p.i };
+    break;
+  }
+  edited();
+}
+function addOp(b, name) {
+  if (running()) return;
+  if (ED.cur.box !== b) ED.cur = { box: b, arr: b.arr, i: b.arr.length };
+  if (ED.max && total() >= ED.max) {
+    if (ED.roomEl) shake(ED.roomEl);
+    say("No more room! Try a repeat block.", { remember: false });
+    return;
+  }
+  const nd = name === "repeat" ? { op: "repeat", n: 2, body: [] } : name === "if" ? { op: "if", body: [] } : { op: name };
+  ED.cur.arr.splice(ED.cur.i, 0, nd);
+  if (nd.body) ED.cur = { box: b, arr: nd.body, i: 0 }; else ED.cur.i++;
+  const op = OPS[name];
+  if (op.note !== undefined) tone(NOTE_HZ[op.note], 0.3); else say(op.w === "if gem" ? "if gem" : op.w, { remember: false });
+  edited();
+}
+function paletteEl(b) {
+  const p = document.createElement("div"); p.className = "pal";
+  for (const name of b.pal) {
+    const op = OPS[name];
+    const btn = document.createElement("button"); btn.className = "pb"; btn.style.background = op.c;
+    btn.innerHTML = `<span class="${op.e ? "e" : ""}">${op.i}</span><span>${esc(op.w)}</span>`;
+    btn.onclick = () => addOp(b, name);
+    p.appendChild(btn);
+  }
+  return p;
+}
+function clearHL() { if (ED && ED.elMap) for (const [nd, el] of ED.elMap) { el.classList.remove("now"); if (nd.op === "repeat") el.querySelector(".cnt").textContent = nd.n; } }
+function hl(nd, on, extra) {
+  const el = ED.elMap.get(nd); if (!el) return;
+  el.classList.toggle("now", on);
+  if (on) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (nd.op === "repeat") el.querySelector(".cnt").textContent = on && extra ? extra : nd.n;
+}
+
+// ── One level ─────────────────────────────────────────────────────
+let keyHandler = null;
+document.addEventListener("keydown", ev => { if (keyHandler) keyHandler(ev); });
+
+async function playLevel(ch, L, li) {
+  STOP = false; keyHandler = null;
+  window.scrollTo(0, 0);
+  $main.innerHTML = `<p class="chap">${esc(ch.title)} &middot; ${li + 1} of ${ch.levels.length}</p>
+    <p class="lvprompt">${esc(L.say)}</p>
+    <div class="stage"><div id="world"></div><div class="side" id="side"></div></div>`;
+  const target = await solutionTarget(ch, L);
+  const world = makeWorld(ch, L, $("world"), false, target);
+  world.reset();
+  const side = $("side");
+  let fails = 0, shown = false, dirty = false, typed = "", tokEls = [];
+  const typing = ch.kind === "type";
+
+  if (fnOp(L)) OPS[L.fname] = { w: L.fname, i: L.ficon, c: "#0f9b9b", e: 1, fn: 1 };
+  const runRow = `<div class="row"><button class="big green" id="run">▶ Run</button>
+      <button class="big quiet" id="clear" aria-label="Start over">🗑</button>
+      <button class="big quiet hide" id="hint">💡 Hint</button>
+      <button class="big quiet hide" id="show">Show me</button>
+      <button class="big hide" id="next">Next ▶</button></div>`;
+
+  if (typing) {
+    ED = { running: false, elMap: new Map(), boxes: [] };
+    side.innerHTML = `<div class="words">Beep knows: ${ch.words.map(w => `<button class="chip">${w}</button>`).join("")}</div>
+      <div class="typed" id="typed"></div><div class="kbd" id="kbd"></div>${runRow}`;
+    side.querySelectorAll(".chip").forEach(c => c.onclick = () => say(`${c.textContent}. ${c.textContent.split("").join(", ")}.`, { remember: false }));
+    const kbd = $("kbd");
+    ["qwertyuiop", "asdfghjkl", "zxcvbnm"].forEach((row, r) => {
+      const rw = document.createElement("div"); rw.className = "kr";
+      for (const ch2 of row) { const k = document.createElement("button"); k.className = "key"; k.textContent = ch2; k.onclick = () => type(ch2); rw.appendChild(k); }
+      if (r === 2) { const bk = document.createElement("button"); bk.className = "key wide"; bk.textContent = "⌫"; bk.onclick = () => type("back"); rw.appendChild(bk); }
+      kbd.appendChild(rw);
+    });
+    const last = document.createElement("div"); last.className = "kr";
+    last.innerHTML = `<button class="key wide" id="space">space</button><button class="key wide enter" id="enter">⏎ new line</button>`;
+    kbd.appendChild(last);
+    $("space").onclick = () => type(" "); $("enter").onclick = () => type("\n");
+    keyHandler = ev => {
+      if (ED.running) return;
+      if (/^[a-z]$/i.test(ev.key)) { type(ev.key.toLowerCase()); ev.preventDefault(); }
+      else if (ev.key === "Backspace") { type("back"); ev.preventDefault(); }
+      else if (ev.key === "Enter") { type("\n"); ev.preventDefault(); }
+      else if (ev.key === " ") { type(" "); ev.preventDefault(); }
+    };
+    renderTyped();
+  } else {
+    const boxes = [];
+    let html = "";
+    if (fnOp(L)) html += `<div class="box" id="fnbox"><div class="boxhead"><span><span class="e">${L.ficon}</span> ${esc(L.fname)} means:</span></div><div id="fnpal"></div><div class="prog" id="fnprog"></div></div>`;
+    html += `<div class="box" id="mainbox"><div class="boxhead"><span>${fnOp(L) ? "My code" : "My code"}</span><span class="room" id="room"></span></div><div id="mainpal"></div><div class="prog" id="prog"></div></div>
+      <p class="codehead">Beep reads your code like this:</p><pre class="code" id="code"></pre>${runRow}`;
+    side.innerHTML = html;
+    if (fnOp(L)) boxes.push({ key: "fn", pal: L.fpal, arr: L.preFn ? parseCode(L.preFn) : [], el: $("fnprog"), palEl: $("fnpal") });
+    boxes.push({ key: "main", pal: L.pal || ch.pal, arr: L.pre ? parseCode(L.pre) : [], el: $("prog"), palEl: $("mainpal") });
+    const mainB = boxes[boxes.length - 1];
+    ED = { running: false, boxes, cur: { box: mainB, arr: mainB.arr, i: mainB.arr.length }, max: L.max || 0, fname: L.fname,
+           elMap: new Map(), codeEl: $("code"), roomEl: $("room"),
+           onEdit: () => { if (dirty) { world.reset(); dirty = false; } } };
+    if (fnOp(L)) { const fb = boxes[0]; ED.cur = { box: fb, arr: fb.arr, i: fb.arr.length }; }
+    for (const b of boxes) {
+      b.palEl.appendChild(paletteEl(b));
+      b.el.onclick = () => { if (running()) return; ED.cur = { box: b, arr: b.arr, i: b.arr.length }; renderEditor(); };
+    }
+    renderEditor();
+  }
+
+  function type(k) {
+    if (ED.running) return;
+    if (dirty) { world.reset(); dirty = false; }
+    if (k === "back") typed = typed.slice(0, -1);
+    else if (k === "\n") { if (typed && !typed.endsWith("\n")) typed += "\n"; }
+    else if (k === " ") { if (typed && !/\s$/.test(typed)) typed += " "; }
+    else { typed += k; say(k, { remember: false }); }
+    renderTyped();
+  }
+  function renderTyped() {
+    const el = $("typed"); tokEls = [];
+    el.innerHTML = "";
+    typed.split("\n").forEach((line, li2, all) => {
+      const div = document.createElement("div");
+      line.split(" ").forEach((tk, j) => {
+        if (j) div.appendChild(document.createTextNode(" "));
+        if (!tk) return;
+        const sp = document.createElement("span"); sp.className = "tk"; sp.textContent = tk;
+        tokEls.push(sp); div.appendChild(sp);
+      });
+      if (li2 === all.length - 1) { const c = document.createElement("span"); c.className = "tcar"; div.appendChild(c); }
+      if (!div.childNodes.length) div.innerHTML = "&nbsp;";
+      el.appendChild(div);
+    });
+  }
+  function program() {
+    if (!typing) {
+      const fnb = ED.boxes.find(b => b.key === "fn"), main = ED.boxes.find(b => b.key === "main");
+      return { main: main.arr, fn: fnb ? fnb.arr : [] };
+    }
+    const toks = typed.split(/\s+/).filter(Boolean);
+    const bad = toks.findIndex(t => !ch.words.includes(t));
+    if (bad >= 0) {
+      tokEls[bad].classList.add("bad");
+      return { error: `Beep does not know the word ${toks[bad].split("").join(", ")}. Check the spelling. Beep knows go, left, right, and grab.` };
+    }
+    const main = toks.map(t => ({ op: t }));
+    ED.elMap = new Map(main.map((nd, i) => [nd, tokEls[i]]));
+    return { main, fn: [] };
+  }
+
+  say(L.say);
+  return new Promise(resolve => {
+    const runBtn = $("run"), hintBtn = $("hint"), showBtn = $("show"), nextBtn = $("next");
+    let solved = false;
+    if (L.free) nextBtn.textContent = "Done ▶";
+    $("clear").onclick = () => {
+      if (ED.running) return;
+      if (typing) { typed = ""; renderTyped(); }
+      else { for (const b of ED.boxes) b.arr.splice(0); const m = ED.boxes.find(b => b.key === "fn") || ED.boxes[0]; ED.cur = { box: m, arr: m.arr, i: 0 }; edited(); }
+      if (dirty) { world.reset(); dirty = false; }
+    };
+    hintBtn.onclick = () => { hintsUsed++; say(L.hint); };
+    showBtn.onclick = () => {
+      if (ED.running) return;
+      shown = true; hintsUsed++;
+      const sol = solOf(L);
+      if (typing) { typed = L.sol.split(" ").join("\n"); renderTyped(); }
+      else {
+        for (const b of ED.boxes) { b.arr.splice(0, b.arr.length, ...clone(b.key === "fn" ? sol.fn : sol.main)); }
+        const m = ED.boxes.find(b => b.key === "main"); ED.cur = { box: m, arr: m.arr, i: m.arr.length }; edited();
+      }
+      say("Here is one way to do it. Tap Run to watch it work.");
+    };
+    nextBtn.onclick = () => { keyHandler = null; resolve(fails === 0 && !shown); };
+    runBtn.onclick = async () => {
+      if (ED.running) { STOP = true; return; }
+      const prog = program();
+      let msg = prog.error || null;
+      if (!msg && !countBlocks(prog.main)) { say(typing ? "Type some code first!" : "Add some blocks first!"); return; }
+      if (!msg) {
+        ED.running = true; runBtn.textContent = "■ Stop"; runBtn.className = "big red";
+        const passes = L.rand ? 2 : 1;
+        for (let k = 0; k < passes && !msg; k++) {
+          if (k) { await say("It worked! Now the gems move to new places. Will your code still work?"); world.reroll(); }
+          world.reset(); clearHL();
+          await sleep(250);
+          msg = await runProgram(prog.main, prog.fn, world, hl);
+          if (msg && k) msg = "This time it did not work. " + msg + " Does Beep look for a gem at every step?";
+        }
+        ED.running = false; runBtn.textContent = "▶ Run"; runBtn.className = "big green"; clearHL(); dirty = true;
+        if (msg === "stopped") { STOP = false; return; }
+        if (L.rand && msg) world.reroll();
+      }
+      if (msg) {
+        if (solved) { say(msg); return; }
+        fails++;
+        if (fails >= 2) hintBtn.classList.remove("hide");
+        if (fails >= 3 && !L.free) showBtn.classList.remove("hide");
+        sfx.bump();
+        await say(msg + (fails === 2 ? " Tap the light bulb if you want a hint." : ""));
+        return;
+      }
+      sfx.win(); cheer(L.free ? "🎶" : "🌟");
+      if (!solved) {
+        solved = true;
+        addStar(fails === 0 && !shown ? 2 : 1);
+        hintBtn.classList.add("hide"); showBtn.classList.add("hide");
+        nextBtn.classList.remove("hide"); nextBtn.classList.add("green");
+        if (!L.free) { runBtn.classList.add("hide"); $("clear").classList.add("hide"); }
+        await say(L.free ? "What a great song! Play it again, change it, or tap Done." : praise() + (fails === 0 && !shown ? " First try! Two stars." : "") + " Tap Next.");
+      }
+    };
+  });
+}
+const fnOp = L => !!L.fname;
+
+// ── Which way? (left and right warm-up) ───────────────────────────
+async function quizTurns() {
+  const entry = { game: "Which way (left and right)", rounds: 0, firstTry: 0 };
+  log.push(entry);
+  for (let r = 0; r < 4; r++) {
+    const d = rand(4), turn = rand(2) ? "right" : "left", ans = (d + (turn === "right" ? 1 : 3)) % 4;
+    window.scrollTo(0, 0);
+    $main.innerHTML = `<p class="chap">Which way? ${r + 1} of 4</p>
+      <div class="bigbot"><span class="face e">🤖</span><div class="dir" id="qdir" style="transform:rotate(${d * 90}deg)"><span>▲</span></div></div>
+      <p class="prompt">Beep faces <b>${DIRWORD[d]}</b>. Beep turns <b>${turn}</b>. Which way does Beep face now?</p>
+      <div class="choices">${["⬆", "➡", "⬇", "⬅"].map((a, k) => `<button class="choice" data-k="${k}">${a}</button>`).join("")}</div>`;
+    say(`Beep is facing ${DIRWORD[d]}. Beep turns ${turn}. Which way is Beep facing now?`);
+    const btns = [...$main.querySelectorAll(".choice")];
+    let first = true;
+    await new Promise(res => btns.forEach(b => b.onclick = async () => {
+      if (b.dataset.locked) return;
+      if (+b.dataset.k === ans) {
+        btns.forEach(x => x.dataset.locked = 1);
+        b.classList.add("good"); addStar(); cheer();
+        $("qdir").style.transform = `rotate(${d * 90 + (turn === "right" ? 90 : -90)}deg)`;
+        await say(`Yes! Now Beep faces ${DIRWORD[ans]}.`, { remember: false });
+        await sleep(500); res();
+      } else {
+        if (first) say("Pretend you are Beep. Face the same way, then turn. Try again!", { remember: false });
+        first = false; shake(b);
+      }
+    }));
+    entry.rounds++; if (first) entry.firstTry++;
+  }
+}
+
+// ── Screens between levels ────────────────────────────────────────
+async function introScreen(c) {
+  const ch = CH[c];
+  window.scrollTo(0, 0);
+  $main.innerHTML = `<p class="chap">Part ${c + 1} of ${CH.length}</p><div class="art e">${ch.art}</div><h1>${esc(ch.title)}</h1>
+    <p class="prompt" style="font-size:clamp(20px,2.8vw,28px)">${esc(ch.intro)}</p><button class="big" id="go">Let's go ▶</button>`;
+  say(`Part ${c + 1}. ${ch.title}. ${ch.intro}`);
+  await tapped($("go"));
+}
+const WIGGLES = [
+  ["💃", "Robot dance break! Stand up and be Beep. Go, go, go. Turn left. Turn right. Now repeat 3 times: jump! Then spin all the way around."],
+  ["🙆", "Stretch break! Reach up high like a tall robot. Now bend down low like a tiny robot. Repeat it 5 times. Then shake your arms and legs."],
+];
+let wiggleN = 0;
+async function wiggle() {
+  const [art, text] = WIGGLES[wiggleN++ % WIGGLES.length];
+  window.scrollTo(0, 0);
+  $main.innerHTML = `<div class="art e">${art}</div><p class="prompt">${esc(text)}</p><button class="big green" id="go">I did it!</button>`;
+  say(text);
+  await tapped($("go"));
+  cheer("🎉");
+}
+
+// ── The whole game ────────────────────────────────────────────────
+const save = (c, l) => store.set(KEY, JSON.stringify({ c, l, stars, log, hintsUsed, d: D.d || "" }));
+async function start(fromC, fromL) {
+  for (let c = fromC; c < CH.length; c++) {
+    const ch = CH[c];
+    setTrip(c / CH.length);
+    let entry = log.find(e => e.game === ch.title);
+    if (!entry) { entry = { game: ch.title, rounds: 0, firstTry: 0 }; log.push(entry); }
+    const l0 = c === fromC ? fromL : 0;
+    if (l0 === 0) { await introScreen(c); if (ch.quiz) await quizTurns(); }
+    for (let l = l0; l < ch.levels.length; l++) {
+      setTrip((c + l / ch.levels.length) / CH.length);
+      const first = await playLevel(ch, ch.levels[l], l);
+      entry.rounds++; if (first) entry.firstTry++;
+      save(c, l + 1);
+    }
+    if (ch.wiggle) await wiggle();
+    save(c + 1, 0);
+  }
+  await finish();
+}
+
+async function finish() {
+  setTrip(1); window.scrollTo(0, 0); keyHandler = null;
+  const lines = log.map(l => `${l.game}: ${l.firstTry} of ${l.rounds} first try`);
+  const body = ["Play log " + (D.d || ""), "Code with Beep finished", ...lines, `Hints used: ${hintsUsed}`, `Stars: ${stars}`, "End of log"].join("\n");
+  const mail = D.r && D.r.length ? `mailto:${D.r.join(",")}?subject=${encodeURIComponent(D.rs || "Play log")}&body=${encodeURIComponent(body)}` : "";
+  store.set(KEY, "");
+  $main.innerHTML = `<div class="art e">🏆🤖</div><h1>You are a coder${D.n ? ", " + esc(D.n) : ""}!</h1>
+    <p class="prompt"><span class="e">⭐</span> ${stars} stars</p>
+    <p class="small">${lines.map(esc).join("<br>")}</p>
+    ${mail ? `<a class="big green" href="${mail}">Send to Mom &amp; Dad</a>` : ""}`;
+  cheer("🎉"); sfx.win();
+  await say(`You did it${D.n ? ", " + D.n : ""}! You earned ${stars} stars. You wrote programs, fixed bugs, used repeat, taught Beep new words, and made music. You are a real coder!`);
+}
+
+function showVoice() {
+  const name = $("voiceName"), tip = $("voiceTip");
+  if (!name) return;
+  voice = voice || pickVoice();
+  name.textContent = voice ? vlabel(voice) : "default voice";
+  tip.textContent = natural(voice) ? "" : "For a more natural voice: iPad Settings > Accessibility > Spoken Content > " +
+    "Voices > English, download Ava (Premium) or Zoe (Premium), then reload this page.";
+}
+
+function home() {
+  let saved = null;
+  try { saved = JSON.parse(store.get(KEY) || "null"); } catch (e) { saved = null; }
+  const resume = saved && (saved.c > 0 || saved.l > 0) && saved.c < CH.length && (saved.d || "") === (D.d || "");
+  $main.innerHTML = `<div class="art e">🤖</div>
+    <h1>${D.n ? "Hi " + esc(D.n) + "!" : "Hi!"}</h1>
+    <p class="prompt">Code with <b>Beep</b></p>
+    <p class="small">About an hour, in ${CH.length} parts. You can stop any time and keep going later.</p>
+    <button class="big" id="go">${resume ? "Keep going ▶" : "Start ▶"}</button>
+    ${resume ? `<button class="big quiet" id="fresh">Start over</button>` : ""}
+    <button class="voicebtn" id="voice">🗣️ <span id="voiceName"></span></button>
+    <p class="small" id="voiceTip"></p>`;
+  showVoice(); showStars();
+  $("voice").onclick = () => {
+    const vs = rankedVoices(); if (!vs.length) return;
+    const i = vs.findIndex(v => voice && v.voiceURI === voice.voiceURI);
+    voice = vs[(i + 1) % vs.length]; store.set("voice", voice.voiceURI); showVoice();
+    say(`Hi${D.n ? " " + D.n : ""}! This is how I sound.`, { remember: false });
+  };
+  // iOS only allows speech and sound after a tap; the first ones in this handler unlock them.
+  $("go").onclick = () => {
+    audio();
+    if (resume) {
+      stars = saved.stars || 0; log = saved.log || []; hintsUsed = saved.hintsUsed || 0; showStars();
+      say("Welcome back, coder! Let's keep going.").then(() => start(saved.c, saved.l || 0));
+    } else {
+      say(`Hi${D.n ? " " + D.n : ""}! Today you are going to write code for a robot named Beep. Let's go!`).then(() => start(0, 0));
+    }
+  };
+  if (resume) $("fresh").onclick = () => { audio(); store.set(KEY, ""); say("Let's code!").then(() => start(0, 0)); };
+}
+
+// ── #selftest: run every level's solution headless ───────────────
+async function selftest() {
+  const out = [];
+  for (const ch of CH) for (const [li, L] of ch.levels.entries()) {
+    const tag = `${ch.title} ${li + 1}`;
+    try {
+      if (L.fname) OPS[L.fname] = { w: L.fname, i: L.ficon, c: "#0f9b9b", e: 1, fn: 1 };
+      const sol = solOf(L);
+      const allowed = new Set([...(L.pal || ch.pal || []), ...(L.fpal || []), ...(ch.words || [])]);
+      const walk = arr => arr.forEach(nd => { if (!allowed.has(nd.op)) out.push(`${tag}: block ${nd.op} not in palette`); if (nd.body) walk(nd.body); });
+      walk(sol.main); walk(sol.fn);
+      if (L.pre) walk(parseCode(L.pre));
+      if (L.max && countBlocks(sol.main) + countBlocks(sol.fn) > L.max) out.push(`${tag}: solution uses more than ${L.max} blocks`);
+      const target = await solutionTarget(ch, L);
+      const trials = L.rand ? 40 : 1;
+      for (let t = 0; t < trials; t++) {
+        const w = makeWorld(ch, L, null, true, target);
+        if (t) w.reroll();
+        w.reset();
+        const msg = await runProgram(clone(sol.main), clone(sol.fn), w);
+        if (msg) { out.push(`${tag}: solution fails: ${msg}`); break; }
+      }
+      if (L.pre && ch.kind === "grid") {
+        const w = makeWorld(ch, L, null, true, null); w.reset();
+        if (!(await runProgram(parseCode(L.pre), [], w))) out.push(`${tag}: the buggy code already works`);
+      }
+      if (L.preFn) {
+        const w = makeWorld(ch, L, null, true, null); w.reset();
+        if (!(await runProgram(parseCode(sol.main), parseCode(L.preFn), w))) out.push(`${tag}: the prefilled word already works`);
+      }
+    } catch (e) { out.push(`${tag}: ${e}`); }
+  }
+  const n = CH.reduce((s, c) => s + c.levels.length, 0);
+  document.title = out.length ? "SELFTEST FAIL" : "SELFTEST OK";
+  $main.innerHTML = `<pre id="result">${esc(out.length ? out.join("\n") : `All ${n} levels solve.`)}</pre>`;
+}
+if (SELFTEST) selftest(); else home();
+</script>
+</body>
+</html>
