@@ -67,6 +67,11 @@ h1 { font-size: clamp(30px, 6vw, 56px); margin: 0; text-align: center; }
 .progress { display: flex; gap: 8px; }
 .progress span { width: 18px; height: 18px; border-radius: 50%; background: var(--line); }
 .progress span.on { background: var(--star); }
+/* Think time (D.tw seconds): the answers stay gray, with a countdown, until she may tap. */
+.choice.thinking { opacity: .35; filter: grayscale(1); box-shadow: none; transform: none; }
+#think { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #ffc531; color: var(--ink);
+  border-radius: 40px; padding: 10px 30px; font-size: clamp(26px, 4vw, 40px); font-weight: bold; white-space: nowrap;
+  pointer-events: none; z-index: 5; }
 </style>
 </head>
 <body>
@@ -103,7 +108,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ── Speech ────────────────────────────────────────────────────────
-let voice = null, lastSaid = "";
+let voice = null, lastSaid = "", speaking = Promise.resolve();   // speaking: the line being said now
 // The iPad's default compact voices sound robotic. Its free Premium and Enhanced voices (a one-time
 // download in Settings > Accessibility > Spoken Content > Voices) sound close to a person, and
 // Safari can use them, so rank those first. A parent's pick on the start screen is remembered.
@@ -131,7 +136,7 @@ const vlabel = v => v.name + (/premium/i.test(v.voiceURI) && !/premium/i.test(v.
 if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); showVoice(); };
 function say(text, { remember = true } = {}) {
   if (remember) lastSaid = text;
-  return new Promise(res => {
+  return speaking = new Promise(res => {
     if (!("speechSynthesis" in window)) return res();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -158,12 +163,31 @@ function setProgress(i, n) { $progress.innerHTML = Array.from({ length: n }, (_,
 const PRAISE = ["Yes!", "You got it!", "Great job!", "Super!", "Wow, nice!", "That's right!"];
 const praise = () => PRAISE[rand(PRAISE.length)];
 
+// ── Think time ────────────────────────────────────────────────────
+// For a child who taps before listening: D.tw is how many seconds she has to think once the question
+// has been read out. Taps before then do nothing at all (not even a wrong answer). Off when absent.
+let thinkId = 0;
+async function think(buttons) {
+  if (!(D.tw > 0)) return;
+  const id = ++thinkId, old = document.getElementById("think");
+  if (old) old.remove();
+  buttons.forEach(b => { b.dataset.wait = 1; b.classList.add("thinking"); });
+  const t = document.createElement("div"); t.id = "think"; t.innerHTML = `<span class="e">👂</span> Listen`;
+  document.body.appendChild(t);
+  await speaking;
+  for (let s = D.tw; s > 0 && id === thinkId; s--) { t.innerHTML = `<span class="e">🤔</span> Think... ${s}`; await sleep(1000); }
+  t.remove();
+  if (id === thinkId) buttons.forEach(b => { delete b.dataset.wait; b.classList.remove("thinking"); });
+}
+const thinkLine = () => D.tw > 0 ? ` ${D.n ? D.n + ", think" : "Think"} about each one for ${D.tw} seconds before you answer.` : "";
+
 // A round with tappable choices. Resolves with true when the first tap was right.
 function choose(buttons, isRight, onWrong) {
+  think(buttons);
   return new Promise(res => {
     let first = true;
     buttons.forEach(b => b.addEventListener("click", async () => {
-      if (b.dataset.locked) return;
+      if (b.dataset.locked || b.dataset.wait) return;
       if (isRight(b)) {
         buttons.forEach(x => x.dataset.locked = 1);
         b.classList.add("good"); addStar(); cheer();
@@ -172,6 +196,7 @@ function choose(buttons, isRight, onWrong) {
       } else {
         first = false; b.classList.remove("nope"); void b.offsetWidth; b.classList.add("nope");
         if (onWrong) onWrong(b);
+        think(buttons);       // a wrong tap starts the wait again, so guessing is never faster
       }
     }));
   });
@@ -295,6 +320,7 @@ GAMES.sight_word_pop = {
     const bw = box.clientWidth;
     let first = true, finished = false, alive = 0;
     say(`Pop the word, ${target}.`);
+    await think([]);              // bubbles have no buttons to gray out, so they wait to float up
     return new Promise(res => {
       const gone = () => {            // every bubble floated away: send the whole set up again
         if (--alive === 0 && !finished) { set.forEach(launch); say(`Here they come again. Find ${target}.`, { remember: false }); }
@@ -459,7 +485,7 @@ async function runGame(key, pass = 0) {
   const n = key === "blend_it" ? Math.min(rounds, Math.max(3, D.bw.length * 2))
     : key === "read_sentence" ? Math.min(rounds, D.se.length) : (g.rounds || rounds);
   $main.innerHTML = `<h1><span class="e">${D.te}</span> ${esc(NAMES[key])}</h1>`;
-  await say(g.intro()); await sleep(300);
+  await say(g.intro() + (key === "trace_letter" ? "" : thinkLine())); await sleep(300);
   let firstTry = 0;
   for (let i = 0; i < n; i++) {
     setProgress(i, n);

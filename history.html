@@ -89,6 +89,11 @@ h1 { font-size: clamp(30px, 6vw, 56px); margin: 0; text-align: center; }
 .small { color: var(--soft); font-size: 20px; text-align: center; }
 .voicebtn { border: 0; background: transparent; color: var(--soft); font-size: 18px; font-family: inherit; padding: 6px 12px; }
 #voiceTip { font-size: 15px; max-width: 520px; margin: 0; }
+/* Think time (D.tw seconds): the answers stay gray, with a countdown, until she may tap. */
+.choice.thinking { opacity: .35; filter: grayscale(1); box-shadow: none; transform: none; }
+#think { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #ffc531; color: var(--ink);
+  border-radius: 40px; padding: 10px 30px; font-size: clamp(26px, 4vw, 40px); font-weight: bold; white-space: nowrap;
+  pointer-events: none; z-index: 5; }
 </style>
 </head>
 <body>
@@ -128,7 +133,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const tapped = el => new Promise(res => el.addEventListener("click", res, { once: true }));
 
 // ── Speech (same voice choice as index.html) ──────────────────────
-let voice = null, lastSaid = "";
+let voice = null, lastSaid = "", speaking = Promise.resolve();   // speaking: the line being said now
 const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -155,7 +160,7 @@ if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { voice
 let SPOKEN = [[/\b1([1-9])(\d)(\d)\b/g, (m, a, b, c) => b === "0" ? `1${a} oh ${c}` : `1${a} ${b}${c}`]];
 function say(text, { remember = true } = {}) {
   if (remember) lastSaid = text;
-  return new Promise(res => {
+  return speaking = new Promise(res => {
     if (!("speechSynthesis" in window)) return res();
     speechSynthesis.cancel();
     const spoken = SPOKEN.reduce((t, [re, to]) => t.replace(re, to), text);
@@ -185,12 +190,31 @@ const PRAISE = ["Yes!", "You got it!", "Great job!", "Super!", "Wow, nice!", "Th
 const praise = () => PRAISE[rand(PRAISE.length)];
 function shake(el) { el.classList.remove("nope"); void el.offsetWidth; el.classList.add("nope"); }
 
+// ── Think time ────────────────────────────────────────────────────
+// For a child who taps before listening: D.tw is how many seconds she has to think once the question
+// has been read out. Taps before then do nothing at all (not even a wrong answer). Off when absent.
+let thinkId = 0;
+async function think(buttons) {
+  if (!(D.tw > 0)) return;
+  const id = ++thinkId, old = document.getElementById("think");
+  if (old) old.remove();
+  buttons.forEach(b => { b.dataset.wait = 1; b.classList.add("thinking"); });
+  const t = document.createElement("div"); t.id = "think"; t.innerHTML = `<span class="e">👂</span> Listen`;
+  document.body.appendChild(t);
+  await speaking;
+  for (let s = D.tw; s > 0 && id === thinkId; s--) { t.innerHTML = `<span class="e">🤔</span> Think... ${s}`; await sleep(1000); }
+  t.remove();
+  if (id === thinkId) buttons.forEach(b => { delete b.dataset.wait; b.classList.remove("thinking"); });
+}
+const thinkLine = () => D.tw > 0 ? ` ${D.n ? D.n + ", think" : "Think"} about each one for ${D.tw} seconds before you answer.` : "";
+
 // A round with tappable choices. Resolves with true when the first tap was right.
 function choose(buttons, isRight, onWrong) {
+  think(buttons);
   return new Promise(res => {
     let first = true;
     buttons.forEach(b => b.addEventListener("click", async () => {
-      if (b.dataset.locked) return;
+      if (b.dataset.locked || b.dataset.wait) return;
       if (isRight(b)) {
         buttons.forEach(x => x.dataset.locked = 1);
         b.classList.add("good"); addStar(); cheer();
@@ -199,11 +223,13 @@ function choose(buttons, isRight, onWrong) {
       } else {
         first = false; shake(b);
         if (onWrong) onWrong(b);
+        think(buttons);       // a wrong tap starts the wait again, so guessing is never faster
       }
     }));
   });
 }
 async function rounds(name, n, one) {
+  if (D.tw > 0) await say(thinkLine().trim());
   let firstTry = 0;
   for (let i = 0; i < n; i++) { window.scrollTo(0, 0); if (await one(i)) firstTry++; await sleep(250); }
   log.push({ game: name, rounds: n, firstTry });
@@ -338,14 +364,15 @@ async function gameOrder(s) {
     <div class="choices">${opts.map(o => `<button class="choice" data-k="${o[2]}"><span class="e">${o[0]}</span><small>${esc(o[1])}</small></button>`).join("")}</div>`;
   const btns = [...$main.querySelectorAll(".choice")];
   let k = 0, firstTry = 0, clean = true;
-  await say(`${s.intro} ${ASK(0)}`);
+  const wait = () => think(btns.filter(b => !b.dataset.locked));
+  say(`${s.intro} ${ASK(0)}`); wait();
   await new Promise(res => btns.forEach(b => b.addEventListener("click", async () => {
-    if (b.dataset.locked) return;
-    if (+b.dataset.k !== k) { clean = false; shake(b); say(`Not yet. ${ASK(k)}`, { remember: false }); return; }
+    if (b.dataset.locked || b.dataset.wait) return;
+    if (+b.dataset.k !== k) { clean = false; shake(b); say(`Not yet. ${ASK(k)}`, { remember: false }); wait(); return; }
     b.dataset.locked = 1; b.classList.add("good"); b.insertAdjacentHTML("beforeend", `<span class="badge">${k + 1}</span>`);
     addStar(); if (clean) firstTry++; clean = true; k++;
     if (k === C.length) { cheer(); await say(s.done || "That's it, in order!", { remember: false }); return res(); }
-    say(ASK(k));
+    say(ASK(k)); wait();
   })));
   log.push({ game: s.name, rounds: C.length, firstTry });
 }
